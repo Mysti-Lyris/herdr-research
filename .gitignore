@@ -1,0 +1,35 @@
+# Python caches & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.tmp
+*.tmp.*
+
+# Local machine configs, credentials, and private overlays (NEVER commit!)
+machine_profile.json
+*.local.json
+*.local.yml
+configs/dsh-fish.patch.yml
+.env
+.env.*
+
+# Isolated harness runtime directories & tokens
+bin/
+agy-config/
+codex-home/
+dsh-home/
+.herdr-pi-seal/
+*.token
+.secrets/
+auth.json
+.credentials.yaml
+machines.json
+known_hosts.json
+
+# Runtime state, research scratchpans, and build exports
+.synapse/runtime/
+dist/
+runs/
+cat-session.id
+fish-*.id

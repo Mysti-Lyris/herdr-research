@@ -1,0 +1,13 @@
+# Herdr + Synapse v2.3 GitIgnore Policy
+# Keep immutable Research State, Proposals, Branches, Evidence, Decisions, Specs & Manifests under Git.
+# Ignore volatile runtime IPC queues, local locks, execution logs, sessions, and heavy binary assets.
+
+.synapse/runtime/
+.synapse/archive-v1/
+.synapse/artifacts/papers/*.pdf
+.synapse/artifacts/**/target/
+*.tmp
+*.tmp.*
+__pycache__/
+*.pyc
+runs/

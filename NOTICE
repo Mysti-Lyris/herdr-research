@@ -1,0 +1,12 @@
+Herdr + Synapse
+Copyright 2026 Herdr + Synapse Contributors
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Upstream & Ecosystem Attributions:
+- Built as an orchestration meta-harness on top of Herdr (https://github.com/herdrdev/herdr),
+  licensed under the Apache License, Version 2.0.
+- Integrates optionally via CLI/pane isolation with external agent runtimes installed by the user
+  (e.g., Antigravity CLI `agy`, OpenAI Codex CLI `codex`, and DeepSeek Harness `dsh`).
+  Those external binaries are governed by their respective licenses and terms of service and are
+  NOT bundled in this repository.

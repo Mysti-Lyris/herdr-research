@@ -1,0 +1,31 @@
+# Isolated DeepSeek Harness overlay example for @fish v2 (no hardcoded keys or private endpoints).
+# Copy to configs/dsh-fish.patch.yml (gitignored) and customize for your provider/model.
+- id: credentials
+  name: '@deepseek-ai/dsh-credentials-local'
+  disabled: false
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: deepseek
+    model: deepseek-chat
+    reasoningEffort: max
+
+# Optional: custom OpenAI-compatible provider override
+# - id: llm-pi-ai
+#   name: '@deepseek-ai/dsh-llm-pi-ai'
+#   config:
+#     providers:
+#       custom_openai:
+#         apiKeyEnv: CUSTOM_LLM_API_KEY
+#         api: openai-completions
+#         baseURL: https://api.example.com/v1
+#         compat:
+#           supportsDeveloperRole: false
+#           thinkingFormat: openai
+#         models:
+#           - id: deepseek-chat
+#             name: deepseek-chat
+#             contextWindow: 128000
+#             input:
+#               - text
+#             maxTokens: 32000

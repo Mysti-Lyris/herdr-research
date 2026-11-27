@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "workstation": {
+    "name": "office-workstation",
+    "os": "windows",
+    "role": "control_node",
+    "max_concurrent_panes": 5,
+    "shared_asset_store": "D:/ResearchAssets"
+  },
+  "fish_backend": {
+    "mode": "dsh_remote",
+    "backend_id": "autodl_active",
+    "exclusive_lock": true,
+    "heartbeat_stale_sec": 300,
+    "dsh_remote": {
+      "alias": "autodl-active",
+      "host": "connect.example.seetacloud.com",
+      "port": 22222,
+      "username": "root",
+      "remote_path": "/root/autodl-tmp/project",
+      "gpu_spec": "AutoDL GPU (e.g. RTX 4090 24GB)",
+      "local_mirror_dir": ""
+    }
+  },
+  "dragon_backend": {
+    "mode": "local_cpu_audit",
+    "backend_id": "local_cpu"
+  }
+}
