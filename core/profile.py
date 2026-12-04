@@ -8,6 +8,8 @@ import os
 import pathlib
 from typing import Any
 
+from .protocol import atomic_write_text
+
 
 DEFAULT_V2_ROOT = pathlib.Path.home() / ".herdr-research-v2"
 
@@ -73,10 +75,7 @@ def load_machine_profile(v2_root: pathlib.Path | None = None, project: pathlib.P
 
 
 def save_machine_profile(profile: dict[str, Any], target_path: pathlib.Path) -> pathlib.Path:
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target_path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(target_path)
+    atomic_write_text(target_path, json.dumps(profile, indent=2, ensure_ascii=False))
     return target_path
 
 
@@ -177,8 +176,5 @@ def update_dsh_remote_meta(
     if alias is not None:
         updated["alias"] = alias
 
-    mirror_dir.mkdir(parents=True, exist_ok=True)
-    tmp = meta_path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(updated, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(meta_path)
+    atomic_write_text(meta_path, json.dumps(updated, indent=2, ensure_ascii=False))
     return updated

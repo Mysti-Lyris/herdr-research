@@ -11,6 +11,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import threading
 import time
 from typing import Any
 
@@ -51,6 +52,43 @@ def now_iso() -> str:
 
 def posix_path(p: str | pathlib.Path) -> str:
     return str(p).replace("\\", "/")
+
+
+def atomic_write_text(
+    path: pathlib.Path,
+    content: str,
+    *,
+    encoding: str = "utf-8",
+    retries: int = 8,
+    initial_delay: float = 0.005,
+) -> pathlib.Path:
+    """Atomically write text via a unique temp file + bounded retries on transient Windows file locks."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{threading.get_ident()}")
+    attempts = max(1, int(retries))
+    delay = max(0.0, float(initial_delay))
+    try:
+        tmp.write_text(content, encoding=encoding)
+        for attempt in range(attempts):
+            try:
+                tmp.replace(path)
+                return path
+            except OSError as exc:
+                # Windows raises PermissionError (WinError 5) or sharing violation (WinError 32)
+                # when a concurrent reader holds the destination open without FILE_SHARE_DELETE.
+                winerr = getattr(exc, "winerror", None)
+                is_transient = isinstance(exc, PermissionError) or winerr in (5, 32)
+                if not is_transient or attempt + 1 >= attempts:
+                    raise
+                if delay > 0:
+                    time.sleep(delay)
+                    delay = min(delay * 2.0, 0.25)
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return path
 
 
 def normalize_refs(raw_refs: list[str] | None) -> list[str]:
@@ -187,10 +225,7 @@ def load_state(project: pathlib.Path) -> dict[str, Any]:
 
 def save_state(project: pathlib.Path, state: dict[str, Any]) -> None:
     rt = ensure_project_dirs(project)
-    p = rt / "state.json"
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(p)
+    atomic_write_text(rt / "state.json", json.dumps(state, indent=2, ensure_ascii=False))
 
 
 def file_sha256(path_str: str | pathlib.Path) -> str:

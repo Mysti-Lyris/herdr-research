@@ -11,20 +11,26 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 V2_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(V2_ROOT) not in sys.path:
     sys.path.insert(0, str(V2_ROOT))
 
 from core.protocol import (
+    append_jsonl,
+    atomic_write_text,
     build_pointer_prompt,
     ensure_project_dirs,
     load_ack_ids,
+    load_state,
     lookup_message_meta,
     read_jsonl,
+    save_state,
 )
 from core.research import build_research_summary, load_idea_version, verify_integrity
 from fish_pane import build_fish_turn_prompt, finalize_fish_turn, session_bucket_tag
+from synapse_daemon import sweep_once, write_heartbeat
 
 
 def clean_pi_env(home_dir: pathlib.Path, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -779,6 +785,113 @@ class TestSynapseV23Workflow(unittest.TestCase):
         )
         s_legacy_guard = build_research_summary(self.project, idea_id="idea_iso", idea_version=2)
         self.assertEqual(s_legacy_guard["assumptions_status"]["A3"]["status"], "untested")
+
+    def test_daemon_sweep_falls_back_to_pane_id_on_agent_not_found(self) -> None:
+        """If Herdr drops agent name alias (e.g. 'cat'), daemon must fall back to state['panes']['cat'] (w1:p1)."""
+        st = load_state(self.project)
+        st["panes"]["cat"] = "w1:p1"
+        save_state(self.project, st)
+        rt = ensure_project_dirs(self.project)
+        append_jsonl(
+            rt / "inboxes" / "cat.jsonl",
+            {
+                "id": "MSG-777",
+                "from": "dragon",
+                "to": ["cat"],
+                "kind": "AUDIT_VERDICT",
+                "cycle": "A",
+                "priority": "P0",
+                "exp_id": "exp_demo",
+                "summary": "Audit verdict ready",
+            },
+        )
+        seen_targets: list[str] = []
+
+        def fake_deliver(session: str, target: str, prompt: str, wait_ms: int) -> tuple[bool, str, bool]:
+            seen_targets.append(target)
+            if target == "cat":
+                return False, '{"error":{"code":"agent_not_found","message":"agent target cat not found"}}', True
+            if target == "w1:p1":
+                return True, "delivered", False
+            return False, "unexpected", False
+
+        res = sweep_once(
+            self.project,
+            synapse_py=V2_ROOT / "synapse.py",
+            deliver_cb=fake_deliver,
+            enable_backfill=False,
+        )
+        self.assertEqual(seen_targets, ["cat", "w1:p1"])
+        self.assertEqual(res["delivered"], [{"agent": "cat", "msg_id": "MSG-777"}])
+        self.assertIn("MSG-777", load_ack_ids(self.project, "cat"))
+
+
+class TestAtomicWriteWindowsResilience(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_atomic_write_text_retries_transient_permission_error(self) -> None:
+        target = self.root / "state.json"
+        orig_replace = pathlib.Path.replace
+        calls = {"count": 0}
+
+        def flaky_replace(src: pathlib.Path, dst: pathlib.Path) -> pathlib.Path:
+            calls["count"] += 1
+            if calls["count"] <= 2:
+                err = PermissionError(13, "Access denied")
+                err.winerror = 5
+                raise err
+            return orig_replace(src, dst)
+
+        with mock.patch.object(pathlib.Path, "replace", new=flaky_replace):
+            atomic_write_text(target, '{"ok": true}\n', retries=5, initial_delay=0.0)
+
+        self.assertEqual(calls["count"], 3)
+        self.assertEqual(target.read_text(encoding="utf-8"), '{"ok": true}\n')
+        leftovers = [p.name for p in self.root.iterdir() if ".tmp." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_atomic_write_text_cleans_temp_on_permanent_error(self) -> None:
+        target = self.root / "locked.json"
+
+        def always_locked(src: pathlib.Path, dst: pathlib.Path) -> pathlib.Path:
+            err = PermissionError(13, "Locked")
+            err.winerror = 5
+            raise err
+
+        with mock.patch.object(pathlib.Path, "replace", new=always_locked):
+            with self.assertRaises(PermissionError):
+                atomic_write_text(target, "data", retries=2, initial_delay=0.0)
+
+        self.assertFalse(target.exists())
+        leftovers = [p.name for p in self.root.iterdir() if ".tmp." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_write_heartbeat_survives_transient_sharing_violation(self) -> None:
+        ensure_project_dirs(self.root)
+        orig_replace = pathlib.Path.replace
+        calls = {"count": 0}
+
+        def sharing_violation_once(src: pathlib.Path, dst: pathlib.Path) -> pathlib.Path:
+            calls["count"] += 1
+            if calls["count"] == 1:
+                err = OSError(13, "Sharing violation")
+                err.winerror = 32
+                raise err
+            return orig_replace(src, dst)
+
+        with mock.patch.object(pathlib.Path, "replace", new=sharing_violation_once):
+            write_heartbeat(self.root, {"delivered": []})
+
+        self.assertEqual(calls["count"], 2)
+        hb_path = self.root / ".synapse" / "runtime" / "daemon.heartbeat.json"
+        data = json.loads(hb_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["pid"], os.getpid())
+        self.assertEqual(data["last_sweep"], {"delivered": []})
 
 
 if __name__ == "__main__":

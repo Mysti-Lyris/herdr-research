@@ -7,7 +7,7 @@ import json
 import pathlib
 from typing import Any
 
-from .protocol import ensure_project_dirs, now_iso, with_lock
+from .protocol import atomic_write_text, ensure_project_dirs, now_iso, with_lock
 
 VALID_PROBE_CATEGORIES = (
     "anomaly_audit",
@@ -34,10 +34,7 @@ def load_pool(project: pathlib.Path) -> list[dict[str, Any]]:
 
 
 def save_pool(project: pathlib.Path, items: list[dict[str, Any]]) -> None:
-    p = pool_path(project)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(p)
+    atomic_write_text(pool_path(project), json.dumps(items, indent=2, ensure_ascii=False))
 
 
 def enqueue_probe(

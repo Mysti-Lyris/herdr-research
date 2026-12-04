@@ -11,6 +11,7 @@ from .protocol import (
     VALID_EXP_STATUSES,
     VALID_TIERS,
     VALID_VERDICTS,
+    atomic_write_text,
     ensure_project_dirs,
     file_sha256,
     lookup_message_meta,
@@ -181,9 +182,7 @@ def upsert_manifest(project: pathlib.Path, exp_id: str, updates: dict[str, Any])
                 data["metrics_sha256"] = sha
 
         data["updated_at"] = now_iso()
-        tmp = mp.with_suffix(".yaml.tmp")
-        tmp.write_text(render_manifest_yaml(data), encoding="utf-8")
-        tmp.replace(mp)
+        atomic_write_text(mp, render_manifest_yaml(data))
         return data
 
     return with_lock(rt / "board.lock", _op)

@@ -24,7 +24,7 @@ import stat
 import sys
 from typing import Any
 
-from .protocol import append_jsonl, ensure_project_dirs, file_sha256, now_iso, posix_path, read_jsonl, synapse_dir, with_lock
+from .protocol import append_jsonl, atomic_write_text, ensure_project_dirs, file_sha256, now_iso, posix_path, read_jsonl, synapse_dir, with_lock
 
 PROPOSAL_STATUSES = ("DRAFT", "PENDING_PI", "ACCEPTED", "REJECTED", "DEFERRED")
 BRANCH_DECISIONS = ("PROPOSED", "SELECT", "KEEP-ALIVE", "EXPERIMENT", "PRUNE")
@@ -81,10 +81,7 @@ def _read_json(path: pathlib.Path, default: Any = None) -> Any:
 
 
 def _write_text_atomic(path: pathlib.Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    atomic_write_text(path, text)
 
 
 def _write_json_atomic(path: pathlib.Path, data: Any) -> None:

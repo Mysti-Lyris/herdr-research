@@ -9,7 +9,7 @@ import os
 import pathlib
 from typing import Any
 
-from .protocol import ensure_project_dirs, load_state, now_iso, save_state, with_lock
+from .protocol import atomic_write_text, ensure_project_dirs, load_state, now_iso, save_state, with_lock
 
 
 def is_local_pid_alive(pid: int) -> bool:
@@ -114,9 +114,7 @@ def acquire_lease(
             "acquired_at": now_iso(),
             "heartbeat_at": now_iso(),
         }
-        tmp = lp.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(lp)
+        atomic_write_text(lp, json.dumps(record, indent=2, ensure_ascii=False))
         return {"ok": True, "lease": record, "reclaimed": reclaimed_reason}
 
     return with_lock(rt / "scheduler.lock", _op)
@@ -135,9 +133,7 @@ def heartbeat_lease(project: pathlib.Path, backend_id: str, owner: str, exp_id: 
         if exp_id and cur.get("exp_id") != exp_id:
             return {"ok": False, "error": f"Lease exp_id mismatch ({cur.get('exp_id')} != {exp_id})"}
         cur["heartbeat_at"] = now_iso()
-        tmp = lp.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(cur, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(lp)
+        atomic_write_text(lp, json.dumps(cur, indent=2, ensure_ascii=False))
         return {"ok": True, "lease": cur}
 
     return with_lock(rt / "scheduler.lock", _op)

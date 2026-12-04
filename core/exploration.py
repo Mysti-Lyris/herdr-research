@@ -14,7 +14,7 @@ import json
 import pathlib
 from typing import Any
 
-from .protocol import ensure_project_dirs, now_iso, posix_path, synapse_dir, with_lock
+from .protocol import atomic_write_text, ensure_project_dirs, now_iso, posix_path, synapse_dir, with_lock
 
 EXPLORE_PHASES = ("EXPLORE", "EXPAND", "CLUSTER", "EVALUATE", "CLOSED")
 VALID_ORIGINS = ("human", "cat", "fish_anomaly", "bridge", "joint")
@@ -48,10 +48,7 @@ def load_idea_space(project: pathlib.Path) -> dict[str, Any]:
 
 
 def save_idea_space(project: pathlib.Path, data: dict[str, Any]) -> None:
-    p = idea_space_path(project)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(p)
+    atomic_write_text(idea_space_path(project), json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def init_exploration_session(project: pathlib.Path, *, session_id: str, topic: str) -> dict[str, Any]:

@@ -31,6 +31,7 @@ if str(ROOT_DIR) not in sys.path:
 from core.protocol import (
     PRIORITY_RANK,
     append_jsonl,
+    atomic_write_text,
     build_pointer_prompt,
     ensure_project_dirs,
     format_board_entry,
@@ -213,6 +214,14 @@ def sweep_once(
         msg_id = str(msg["id"])
         prompt = build_pointer_prompt(project, msg, agent_name, synapse_py)
         ok, info, is_busy = deliver_cb(session, agent_name, prompt, wait_ms)
+        fallback_pane = str((state.get("panes") or {}).get(agent_name) or "").strip()
+        if (not ok) and fallback_pane and fallback_pane != agent_name and "agent_not_found" in info:
+            if deliver_cb is herdr_deliver_fn:
+                try:
+                    run_herdr(session, ["agent", "rename", fallback_pane, agent_name], timeout=5.0)
+                except Exception:
+                    pass
+            ok, info, is_busy = deliver_cb(session, fallback_pane, prompt, wait_ms)
         if ok:
             mark_delivered(project, agent_name, msg_id)
             tracker.pop((agent_name, msg_id), None)
@@ -258,10 +267,7 @@ def write_heartbeat(project: pathlib.Path, last_summary: dict[str, Any]) -> None
         "updated_at": now_iso(),
         "last_sweep": last_summary,
     }
-    p = rt / "daemon.heartbeat.json"
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(hb, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(p)
+    atomic_write_text(rt / "daemon.heartbeat.json", json.dumps(hb, indent=2, ensure_ascii=False))
 
 
 def main() -> int:
@@ -287,7 +293,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
 
-    pid_file.write_text(str(os.getpid()), encoding="utf-8")
+    atomic_write_text(pid_file, str(os.getpid()))
     tracker: dict[tuple[str, str], int] = {}
 
     if args.once:
@@ -305,22 +311,28 @@ def main() -> int:
     print(f"[synapse-daemon] Watching project={project} pid={os.getpid()} poll={args.poll_sec}s", flush=True)
     try:
         while running:
-            res = sweep_once(
-                project,
-                synapse_py=synapse_py,
-                wait_ms=args.wait_ms,
-                retry_tracker=tracker,
-                stale_lease_sec=args.stale_lease_sec,
-            )
-            write_heartbeat(project, res)
-            for item in res["delivered"]:
-                print(f"[synapse-daemon] Delivered {item['msg_id']} -> @{item['agent']}", flush=True)
-            for item in res["dead_lettered"]:
-                print(f"[synapse-daemon] DEAD-LETTER {item['msg_id']} -> @{item['agent']}: {item['reason']}", flush=True)
-            for item in res["reclaimed_leases"]:
-                print(f"[synapse-daemon] Reclaimed stale lease {item['backend_id']} ({item['reason']})", flush=True)
-            for item in res["backfilled_probes"]:
-                print(f"[synapse-daemon] Backfilled speculative probe {item['probe_id']} ({item['category']}) -> @fish as {item['msg_id']}", flush=True)
+            try:
+                res = sweep_once(
+                    project,
+                    synapse_py=synapse_py,
+                    wait_ms=args.wait_ms,
+                    retry_tracker=tracker,
+                    stale_lease_sec=args.stale_lease_sec,
+                )
+                for item in res["delivered"]:
+                    print(f"[synapse-daemon] Delivered {item['msg_id']} -> @{item['agent']}", flush=True)
+                for item in res["dead_lettered"]:
+                    print(f"[synapse-daemon] DEAD-LETTER {item['msg_id']} -> @{item['agent']}: {item['reason']}", flush=True)
+                for item in res["reclaimed_leases"]:
+                    print(f"[synapse-daemon] Reclaimed stale lease {item['backend_id']} ({item['reason']})", flush=True)
+                for item in res["backfilled_probes"]:
+                    print(f"[synapse-daemon] Backfilled speculative probe {item['probe_id']} ({item['category']}) -> @fish as {item['msg_id']}", flush=True)
+                try:
+                    write_heartbeat(project, res)
+                except Exception as exc:
+                    print(f"[synapse-daemon] WARN heartbeat error: {type(exc).__name__}: {exc}", flush=True)
+            except Exception as exc:
+                print(f"[synapse-daemon] WARN sweep error: {type(exc).__name__}: {exc}", flush=True)
             time.sleep(args.poll_sec)
     finally:
         pid_file.unlink(missing_ok=True)

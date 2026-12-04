@@ -345,6 +345,9 @@ if ($wsList.Count -eq 0 -or $Reset) {
         $startCat = Join-Path $V2Root "scripts\start_cat_v2.ps1"
         & $herdrExe --session $Session pane run $catPane "& `"$startCat`" -Model `"$CatModel`" -FishMirrorDir `"$FishMirrorDir`" -DragonWorktree `"$DragonWorktree`" -V2Root `"$V2Root`"" | Out-Null
     }
+    if ($catPane -and (-not $agentByName.ContainsKey("cat"))) {
+        & $herdrExe --session $Session agent rename $catPane "cat" 2>$null | Out-Null
+    }
     $panePrepend = "$binDir;$env:USERPROFILE\.local\bin;$env:LOCALAPPDATA\agy\bin;$(Split-Path $herdrExe -Parent)"
     $dragonAgent = if ($agentByName.ContainsKey("dragon")) { $agentByName["dragon"] } else { $agentByPane[$dragonPane] }
     if (-not ($dragonAgent -and $dragonAgent.agent_status -in @("idle", "working", "done", "blocked"))) {
