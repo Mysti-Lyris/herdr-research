@@ -41,6 +41,7 @@ foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path $d | Out-Null 
 Copy-Item -Force (Join-Path $srcRoot "synapse.py") (Join-Path $V2Root "synapse.py")
 Copy-Item -Force (Join-Path $srcRoot "synapse_daemon.py") (Join-Path $V2Root "synapse_daemon.py")
 Copy-Item -Force (Join-Path $srcRoot "fish_pane.py") (Join-Path $V2Root "fish_pane.py")
+Copy-Item -Force (Join-Path $srcRoot "herdr_web_host.py") (Join-Path $V2Root "herdr_web_host.py")
 Copy-Item -Force (Join-Path $srcRoot "README.md") (Join-Path $V2Root "README.md")
 Copy-Item -Force -Recurse (Join-Path $srcRoot "core\*") (Join-Path $V2Root "core")
 Copy-Item -Force -Recurse (Join-Path $srcRoot "configs\*") (Join-Path $V2Root "configs")

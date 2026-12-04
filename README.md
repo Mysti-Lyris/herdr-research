@@ -23,7 +23,9 @@
 
 ### Key Capabilities (v2.3)
 - **Zero Desktop Interference**: Isolates `ANTIGRAVITY_CLI_CONFIG_DIR`, `CODEX_HOME`, and `DSH_HOME` under `%USERPROFILE%\.herdr-research-v2\` so running desktop GUIs (`Antigravity`, `Codex`, `DeepSeek Harness`) are never modified or locked.
-- **Persistent Control Plane (`synapse_daemon.py`)**: Priority-ordered (`P0 > P1 > P2`) inbox delivery, rate-limit `cooldown` deferral, stale GPU `lease` reclamation, and opportunistic `SPECULATIVE` backfill probes when `@fish` is idle.
+- **Persistent Control Plane & Windows Resilience (`synapse_daemon.py`)**: Priority-ordered (`P0 > P1 > P2`) inbox delivery, rate-limit `cooldown` deferral, stale GPU `lease` reclamation, opportunistic `SPECULATIVE` backfill probes, automatic `agent_not_found` pane-ID alias recovery, and retry-hardened `atomic_write_text()` against transient Windows file read locks (`WinError 5`/`32`).
+- **Role Hygiene & Safety Guardrails (`v2.3.1`)**: Enforces clear human-centered translation by `@cat` (zero Codex/DeepSeek jargon leakage), academic defensive framing for `@dragon` safety compatibility, and strict delegation of all code audits/checks to `@fish`.
+- **Localhost Web Control Bridge (`herdr_web_host.py`)**: Zero-dependency stdlib HTTP + SSE dashboard bound to `127.0.0.1` for external port forwarding (e.g., WireGuard / SSH tunnels), supporting persistent custom passwords (`~/.herdr-pi-seal/web_host.token`), `--no-auth` for already-isolated private VPN ports, `--read-only`, live pane streaming, and remote PI Gate approval.
 - **Dual Compute Backend (`machine_profile.json`)**:
   - **`local` mode**: Run `@fish` directly on your local workstation GPU (`OpenProcess` PID watchdog).
   - **`dsh_remote` mode**: Keep a constant local mirror path while hot-swapping remote GPU servers (e.g., AutoDL / SSH hosts) via `scripts/switch_autodl.ps1` with `remote_epoch` tracking and stale-heartbeat watchdogs.
@@ -43,7 +45,8 @@ herdr-synapse/
 ├── synapse.py                 # Main CLI: typed envelopes, FSM gates, explore/verify/research primitives
 ├── synapse_daemon.py          # Persistent priority router, cooldown scheduler, lease reaper & backfill
 ├── fish_pane.py               # @fish pane daemon wrapping `dsh headless --json` with live NDJSON bubbles
-├── core/                      # Pure stdlib kernel (fsm, protocol, research, exploration, profile, scheduler)
+├── herdr_web_host.py          # Zero-dependency localhost Web UI & SSE bridge for external remote control
+├── core/                      # Pure stdlib kernel (fsm, protocol, research, exploration, profile, scheduler, web_bridge)
 ├── configs/
 │   ├── dsh-fish.patch.example.yml        # Clean example DSH model/provider overlay (copy -> dsh-fish.patch.yml)
 │   ├── machine_profile.example.json      # Example remote GPU (dsh-remote) profile
@@ -53,10 +56,11 @@ herdr-synapse/
 │   ├── bootstrap_v2.ps1       # Zero-interference Windows installer into %USERPROFILE%\.herdr-research-v2
 │   ├── launch_team_v2.ps1     # Workspace-agnostic 3-pane launcher + .synapse initializer + daemon starter
 │   ├── start_cat_v2.ps1       # Concise launcher helper for @cat (agy) with full add-dir permissions
+│   ├── start_web_host.ps1     # Loopback Web Host launcher with password / no-auth / read-only options
 │   └── switch_autodl.ps1      # One-command remote GPU host switcher preserving local mirror path
 ├── templates/synapse/         # Charter, role prompts (cat/dragon/fish), and structured card/spec docs
 ├── docs/                      # Architecture & paradigm comparisons (ARCHITECTURE_AND_COMPARISON.md)
-├── tests/                     # Standalone stdlib unittest suites (19 integration & unit tests)
+├── tests/                     # Standalone stdlib unittest suites (27 integration & unit tests across 4 files)
 ├── LICENSE                    # Apache License 2.0 (matching upstream Herdr)
 └── NOTICE                     # Upstream Herdr attribution & third-party runtime notice
 ```
@@ -82,6 +86,7 @@ herdr-synapse/
 python3.12 tests\test_v2_core.py
 python3.12 tests\test_v23_research.py
 python3.12 tests\test_v23_workflow.py
+python3.12 tests\test_v23_web_host.py
 ```
 
 ### Step 2: Bootstrap Isolated Runtime (`%USERPROFILE%\.herdr-research-v2`)
@@ -117,7 +122,29 @@ If upgrading an existing `.synapse/` v1 workspace without losing `BOARD.md`, `ma
 
 ---
 
-## 5. Switching Remote GPU Hosts (Optional `dsh-remote` Mode)
+## 5. Localhost Web Host & Remote Control (Optional)
+
+Monitor `@cat`, `@dragon`, and `@fish`, send prompts, approve PI Gates, and stream live terminal output from a zero-dependency web console bound safely to `127.0.0.1`:
+
+```powershell
+# Default: persistent token saved at %USERPROFILE%\.herdr-pi-seal\web_host.token (30-day HttpOnly cookie)
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.herdr-research-v2\scripts\start_web_host.ps1" `
+  -ProjectDir "D:\Research\MyProject" -Port 8765
+
+# Custom short password (persisted BOM-safely to web_host.token)
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.herdr-research-v2\scripts\start_web_host.ps1" `
+  -ProjectDir "D:\Research\MyProject" -Port 8765 -Password "your-custom-password"
+
+# Private WireGuard / SSH tunnel on an isolated loopback port (skip extra browser login)
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.herdr-research-v2\scripts\start_web_host.ps1" `
+  -ProjectDir "D:\Research\MyProject" -Port 8765 -NoAuth
+```
+
+Use `-ReadOnly` to disable all Herdr/Synapse mutating actions, or `-NoPiEvolve` (`--no-pi-evolve`) to block formal `branch-decide` / `pi-construct` actions from the browser.
+
+---
+
+## 6. Switching Remote GPU Hosts (Optional `dsh-remote` Mode)
 
 Keep your local mirror directory unchanged while rotating cloud GPU instances:
 ```powershell
@@ -128,13 +155,13 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.herdr-research-v2\sc
 
 ---
 
-## 6. Security & Open-Source Hygiene
+## 7. Security & Open-Source Hygiene
 
 - **No secrets in repo**: `machine_profile.json`, `configs/dsh-fish.patch.yml`, `.herdr-pi-seal/`, `*.token`, `auth.json`, `.credentials.yaml`, `machines.json`, and `known_hosts.json` are excluded via `.gitignore`.
 - **Target repo `.gitignore`**: Copy `configs/research.gitignore` rules into your research repository so volatile `.synapse/runtime/` queues, logs, and raw `runs/` binaries stay untracked while immutable `CHARTER.md`, `BOARD.md`, `manifests/`, `specs/`, and `.synapse/research/` state remain version-controlled.
 
 ---
 
-## 7. License
+## 8. License
 
 Licensed under the **Apache License, Version 2.0** — see [LICENSE](./LICENSE) and [NOTICE](./NOTICE) for full terms and upstream **Herdr** attribution.
